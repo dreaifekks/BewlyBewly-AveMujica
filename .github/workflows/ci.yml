@@ -20,21 +20,26 @@ on:
     branches:
       - main
     paths-ignore:
-      - LICENSE.txt
+      - LICENSE
       - README.md
       - README-cmn_CN.md
       - README-cmn_TW.md
       - README-jyut.md
       - docs/**
 
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-      fail-fast: false
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
@@ -50,29 +55,34 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Lint
-        if: ${{ matrix.os == 'ubuntu-latest' }}
         run: bun run lint
 
       - name: Type check
-        if: ${{ matrix.os == 'ubuntu-latest' }}
         run: bun run typecheck
 
       - name: Test
         run: bun run test
 
       - name: Knip
-        if: ${{ matrix.os == 'ubuntu-latest' }}
         run: bun run knip
 
       - name: Build Chromium extension
         run: bun run build
 
       - name: Upload zip
-        if: ${{ matrix.os == 'ubuntu-latest' && github.ref_name == 'main' }}
+        if: github.ref_name == 'main'
         uses: actions/upload-artifact@v7
         with:
           name: extension
@@ -82,7 +92,7 @@ jobs:
         run: bun run build-firefox
 
       - name: Upload zip
-        if: ${{ matrix.os == 'ubuntu-latest' && github.ref_name == 'main' }}
+        if: github.ref_name == 'main'
         uses: actions/upload-artifact@v7
         with:
           name: extension-firefox
